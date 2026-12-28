@@ -5,6 +5,7 @@ import { registerPlugin } from "@capacitor/core";
 
 export const Device = registerPlugin("Device", {
   web: () => ({
+    async displayMode() { return { tv: false }; },
     async storage() {
       const est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : {};
       return { free: (est.quota || 0) - (est.usage || 0), total: est.quota || 0 };

@@ -12,6 +12,7 @@ import { setProgress, progressOf, setWatched } from "./api.js";
 import { settings } from "./settings.js";
 import { onlineQualities, pickOnlineQuality, candidatesFor, proxyLoader } from "./online.js";
 import { getSkipTimes } from "../../skiptimes.js";
+import { isTv, rememberTvFocus, restoreTvFocus } from "./tv.js";
 
 const WATCHED_AT = 0.85;
 const HIDE_AFTER_MS = 3000;
@@ -122,12 +123,20 @@ class Player {
     if (!this.root) this.build();
     this.ctx = ctx;
     this.onClose = onClose;
+    this.previousFocus = document.activeElement;
+    this.previousFocusIndex = rememberTvFocus(document.getElementById("view"));
     this.root.hidden = false;
     document.body.classList.add("playing");
     this.locked = false;
     this.applyLock();
     this.offDownloads = downloads.on((list) => this.syncItems(list));
-    this.backHandle = await App.addListener("backButton", () => this.close());
+    this.backHandle = await App.addListener("backButton", () => {
+      if (isTv() && !$(".p-menu", this.root).hidden) {
+        this.closeTvMenu();
+        return;
+      }
+      this.close();
+    });
     this.pipHandle = await Device.addListener("pipChanged", ({ active }) => {
       this.root.classList.toggle("pip", active);
       if (active) this.hideUi(true);
@@ -138,6 +147,7 @@ class Player {
     try { await Device.setImmersive({ on: true }); } catch { try { await StatusBar.hide(); } catch {} }
     try { await KeepAwake.keepAwake(); } catch {}
     await this.load();
+    if (isTv() && this.ctx) $('[data-a="play"]', this.root).focus();
   }
 
   async close() {
@@ -164,6 +174,10 @@ class Player {
     try { await Device.setImmersive({ on: false }); } catch { try { await StatusBar.show(); } catch {} }
     try { await KeepAwake.allowSleep(); } catch {}
     if (this.onClose) this.onClose();
+    if (isTv()) {
+      if (this.previousFocus?.isConnected) this.previousFocus.focus();
+      else restoreTvFocus(document.getElementById("view"), this.previousFocusIndex);
+    }
   }
 
   current() { return this.ctx.items[this.ctx.index]; }
@@ -426,6 +440,39 @@ class Player {
 
   // ---------- интерфейс ----------
 
+  seekTv(direction) {
+    if (!Number.isFinite(this.video.duration)) return;
+    this.video.currentTime = Math.max(0, Math.min(this.video.duration, this.video.currentTime + 10 * direction));
+    this.showUi();
+  }
+
+  handleTvKey(key) {
+    if (!this.ctx) return false;
+    if (key === "MediaPlayPause" || key === "MediaPlay" || key === "MediaPause") {
+      if (key === "MediaPause" || (key === "MediaPlayPause" && !this.video.paused)) this.video.pause();
+      else this.video.play().catch(() => {});
+      return true;
+    }
+    if (key === "MediaFastForward" || key === "MediaRewind") {
+      this.seekTv(key === "MediaFastForward" ? 1 : -1);
+      return true;
+    }
+    if (key !== "Enter" && !key.startsWith("Arrow")) return false;
+    const hidden = this.root.classList.contains("ui-hidden");
+    this.showUi();
+    if (hidden) {
+      $('[data-a="play"]', this.root).focus();
+      if (key === "ArrowLeft" || key === "ArrowRight") this.seekTv(key === "ArrowRight" ? 1 : -1);
+    }
+    return hidden;
+  }
+
+  closeTvMenu() {
+    $(".p-menu", this.root).hidden = true;
+    this.menuTrigger?.focus();
+    this.showUi();
+  }
+
   showUi() {
     if (this.locked) { this.flashUnlock(); return; }
     this.root.classList.remove("ui-hidden");
@@ -506,6 +553,7 @@ class Player {
   }
 
   menu(title, options, current, onPick) {
+    this.menuTrigger = document.activeElement;
     const m = $(".p-menu", this.root);
     const box = $(".p-menu-box", m);
     box.innerHTML = "";
@@ -517,10 +565,17 @@ class Player {
       const b = document.createElement("button");
       b.className = "p-menu-item" + (value === current ? " on" : "");
       b.innerHTML = `<span>${label}</span>${note ? `<small>${note}</small>` : ""}`;
-      b.addEventListener("click", (e) => { e.stopPropagation(); m.hidden = true; if (onPick) onPick(value); this.showUi(); });
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (isTv()) this.closeTvMenu();
+        else m.hidden = true;
+        if (onPick) onPick(value);
+        this.showUi();
+      });
       box.append(b);
     }
     m.hidden = false;
+    if (isTv()) ($(".on", box) || $("button", box))?.focus();
     clearTimeout(this.hideTimer);
   }
 
