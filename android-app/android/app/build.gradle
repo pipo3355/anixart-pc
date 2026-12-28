@@ -43,6 +43,9 @@ android {
         }
     }
     buildTypes {
+        debug {
+            if (providers.gradleProperty("tvTest").isPresent()) applicationIdSuffix ".tvtest"
+        }
         release {
             if (System.getenv("ANDROID_KEYSTORE_FILE")) signingConfig signingConfigs.release
             minifyEnabled false

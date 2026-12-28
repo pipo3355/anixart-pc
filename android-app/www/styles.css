@@ -88,6 +88,46 @@ h2 { font-size: 18px; }
 .tabs button.on { color: var(--accent-2); }
 body.playing .tabs, body.playing .view { visibility: hidden; }
 
+body.tv { font-size: 19px; }
+.tv .view {
+  inset: 3vh 4vw 3vh calc(4vw + 172px);
+  padding: 0 16px 24px;
+  scroll-padding: 68px 12px 12px;
+}
+.tv .tabs {
+  inset: 3vh auto 3vh 3vw;
+  height: auto;
+  width: 156px;
+  padding: 12px 8px;
+  grid-template-columns: 1fr;
+  grid-auto-rows: 52px;
+  align-content: start;
+  gap: 8px;
+  border: 0;
+  border-radius: var(--radius);
+}
+.tv .tabs button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+  font-size: 16px;
+  border-radius: 9px;
+}
+.tv .tabs button.on { background: var(--panel-2); }
+.tv .list:has(> .row-card) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); }
+.tv .row-card { min-height: 116px; }
+.tv .row-card .thumb { width: 66px; }
+.tv .row-sub, .tv .storage-text { font-size: 16px; }
+.tv .bar { position: relative; }
+.tv .chips { padding: 5px; }
+.tv .p-top [data-a="lock"], .tv .p-bottom [data-a="pip"] { display: none; }
+.tv .player.ui-hidden .p-ui { visibility: hidden; }
+.tv :is(button, input, select, textarea, a):focus {
+  outline: 3px solid #facc67;
+  outline-offset: 2px;
+}
+
 .bar {
   position: sticky;
   top: 0;

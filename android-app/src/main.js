@@ -13,6 +13,7 @@ import { Device } from "./device.js";
 import { createUpdater } from "./updater.js";
 import { keepDownloadsAlive } from "./background.js";
 import { isExternalId } from "../../external.js";
+import { isTv, rememberTvFocus, restoreTvFocus, setupTv } from "./tv.js";
 
 installNativeFetch();
 
@@ -29,6 +30,7 @@ const state = {
   query: "",
   listStatus: 1,
   update: null,
+  testBuild: false,
 };
 
 // ---------- утилиты ----------
@@ -105,10 +107,11 @@ function errorBox(err) {
 
 // ---------- навигация ----------
 
-function render() {
+function render(keepFocus = false) {
   for (const b of document.querySelectorAll("#tabs button")) b.classList.toggle("on", b.dataset.tab === state.tab && !state.stack.length);
   const top = state.stack[state.stack.length - 1];
   const view = $("view");
+  const focusIndex = keepFocus ? rememberTvFocus(view) : -1;
   view.replaceChildren();
   view.scrollTop = 0;
   if (top && top.type === "release") renderRelease(view, top);
@@ -117,6 +120,7 @@ function render() {
   else if (state.tab === "search") renderSearch(view);
   else if (state.tab === "lists") renderLists(view);
   else renderProfile(view);
+  restoreTvFocus(view, focusIndex);
 }
 
 function push(screen) { state.stack.push(screen); render(); }
@@ -301,7 +305,13 @@ function renderDownloadedTitle(view, screen) {
   const active = items.filter(isActive);
   const paused = items.filter((d) => d.status === "canceled" || d.status === "error");
 
-  const continueBtn = el("button", { class: "primary", hidden: true });
+  const firstPlayable = isTv() && items.find((item) => item.status === "done");
+  const continueBtn = el("button", {
+    class: "primary",
+    hidden: !firstPlayable,
+    text: firstPlayable ? `▶ Смотреть: ${firstPlayable.name}` : "",
+  });
+  if (firstPlayable) continueBtn.onclick = () => playFrom(firstPlayable.releaseId, firstPlayable.position);
   continueTarget(items).then((t) => {
     if (!t) return;
     continueBtn.hidden = false;
@@ -1019,7 +1029,7 @@ function aboutCard() {
     updateText(u) ? el("div", { class: "row-sub" + (u.status === "error" ? " err" : " accent"), text: updateText(u) }) : null,
     u.status === "downloading" ? el("div", { class: "bar-bg" }, el("div", { class: "bar-fg", style: `width:${u.percent || 0}%` })) : null,
     el("div", { class: "btn-row" },
-      main,
+      state.testBuild ? null : main,
       el("button", { class: "ghost", text: "🐞 Сообщить о проблеме", onclick: () => openExternal(issueUrl("bug.yml")) }),
       el("button", { class: "ghost", text: "💡 Идея", onclick: () => openExternal(issueUrl("idea.yml")) }),
     ));
@@ -1057,7 +1067,7 @@ downloads.on((list) => {
   // перерисовываем только экраны, где видны загрузки (страница тайтла обновляется сама)
   if (!document.body.classList.contains("playing") && (top ? top.type === "dlTitle" : state.tab === "downloads")) {
     const y = $("view").scrollTop;
-    render();
+    render(true);
     $("view").scrollTop = y;
   }
   const justDone = list.filter((d) => d.status === "done" && before.some((b) => b.id === d.id && b.status !== "done"));
@@ -1074,6 +1084,10 @@ A.events.on((type, data) => {
 
 (async function start() {
   console.log(`Anixart Offline ${APP_VERSION} · ${navigator.userAgent}`);
+  state.testBuild = await setupTv(player).catch((error) => {
+    console.warn("TV mode:", error);
+    return false;
+  });
   await settings.load();
   await A.init();
   state.session = A.getSession();
@@ -1082,6 +1096,6 @@ A.events.on((type, data) => {
   await downloads.init();
   state.downloads = downloads.list();
   render();
-  if (isNative()) setTimeout(() => updater.check(), 5000);
-  else window.__app = { downloads, player, settings, state, render, updaterCheck: () => updater.check() }; // для отладки в браузере
+  if (!isNative()) window.__app = { downloads, player, settings, state, render, updaterCheck: () => updater.check() };
+  else if (!state.testBuild) setTimeout(() => updater.check(), 5000);
 })();

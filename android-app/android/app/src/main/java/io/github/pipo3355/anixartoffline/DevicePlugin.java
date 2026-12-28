@@ -2,6 +2,7 @@ package io.github.pipo3355.anixartoffline;
 
 import android.app.PictureInPictureParams;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
@@ -27,6 +28,15 @@ public class DevicePlugin extends Plugin {
 
     private boolean pipActive = false;
     private final ResumableDownloader downloader = new ResumableDownloader();
+
+    @PluginMethod
+    public void displayMode(PluginCall call) {
+        int mode = getContext().getResources().getConfiguration().uiMode;
+        JSObject result = new JSObject();
+        result.put("tv", (mode & Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION);
+        result.put("testBuild", getContext().getPackageName().endsWith(".tvtest"));
+        call.resolve(result);
+    }
 
     /**
      * Скачать файл с докачкой (см. ResumableDownloader). Прогресс — событие «downloadProgress»
